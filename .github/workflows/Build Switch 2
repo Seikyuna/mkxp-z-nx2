@@ -1,0 +1,44 @@
+name: Build mkxp-z Switch 2
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ switch-port-dev ]
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    container:
+      image: devkitpro/devkita64:latest
+
+    steps:
+      - name: Checkout fork
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install Switch 2 Devkit
+        run: |
+          apt-get update && apt-get install -y curl git meson ninja-build ruby bison pkg-config xxd
+          git clone --depth=1 https://github.com/ouncebrew/ounce-devkit.git /tmp/ounce-devkit
+          sed -i '/\[dkp-libs\]/,+2d; /\[dkp-linux\]/,+2d' /opt/devkitpro/pacman/etc/pacman.conf
+          cd /tmp/ounce-devkit && sh install.sh
+
+      - name: Patch switch/switch.ini for Switch 2
+        run: |
+          sed -i 's/cortex-a57/cortex-a78c/g' switch/switch.ini
+          sed -i 's/libnx/libounce/g' switch/switch.ini
+
+      - name: Build Switch 2 NRO
+        run: |
+          source $DEVKITPRO/switch2vars.sh
+          meson setup --cross-file switch/switch.ini --buildtype release build \
+            -Dsdl_image_system=enabled -Dsdl_ttf_system=enabled \
+            -Dfreetype_system=enabled -Dzlib_system=enabled
+          ninja -C build -j$(nproc)
+
+      - name: Upload NRO Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mkxp-z-switch2
+          path: build/switch/nro/*.nro
